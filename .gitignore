@@ -1,0 +1,9 @@
+# never publish the signing key or AYANEO's files
+*.pem
+*.pk8
+*.jks
+*.bin
+*.ko
+*.apk
+*.idsig
+.DS_Store
