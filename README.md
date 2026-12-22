@@ -45,7 +45,7 @@ The app checks this for you.
 
 ## Set up
 
-1. Copy `KPFE_KR02_v9.bin` to the Elite.
+1. Copy/Download `KPFE_KR02_v9.bin` to the Pocket Fit Elite.
 2. [Download the app](https://github.com/luizfar/elite-paddles/releases/download/v3.3/Elite-Paddles-3.3.apk), install it and open **Elite Paddles**.
 3. Tap **Choose the original v9 file** and pick the file. The app makes the patched firmware from it.
 4. Plug in the charger and close your games.
@@ -71,7 +71,7 @@ Z and C are standard Android gamepad buttons, but not every game or emulator let
 ## Undo
 
 1. Open the app and tap **Undo: flash AYANEO's original firmware**. The steps are the same as above.
-2. Restart the Elite.
+2. Restart the console.
 3. Uninstall the app if you like.
 
 This puts back the original **v9**. If you had v8 before, use mrdidit's project to return to it.
