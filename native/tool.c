@@ -67,9 +67,9 @@ static int load(const char*path){ int f=open_(path,0); long n=0,r; if(f<0) retur
 static int build(const int(*op)[2],int count,const u8*ours,int want){ long n=0,used=0;
   for(int i=0;i<count;i++) for(int j=0;j<op[i][1];j++){ if(n>=KNOWN[want].size) return 0; made[n++]=op[i][0]<0?ours[used++]:img[op[i][0]+j]; }
   return is(made,n,want); }
-static int make(const char*what,const char*from,const char*to){ int d=eq(what,"driver"),k=load(from),n9=k==STOCK_DRIVER_0409,want=!d?PATCHED_FW:n9?PATCHED_DRIVER_0409:PATCHED_DRIVER;   // n9: the driver from Android build 20260409
+static int make(const char*what,const char*from,const char*to){ int d=eq(what,"driver"),k=load(from),n9=k==STOCK_DRIVER_0409,want=!d?k==STOCK_FW_10?PATCHED_FW_10:PATCHED_FW:n9?PATCHED_DRIVER_0409:PATCHED_DRIVER;   // n9: the driver from Android build 20260409
   if(!d&&!eq(what,"firmware")) return BAD_FILE;
-  if(d?k!=STOCK_DRIVER&&!n9:k!=STOCK_FW){ say(k<0?"unknown file":KNOWN[k].name); say(": not the original file this patch is for\n"); return BAD_FILE; }
+  if(d?k!=STOCK_DRIVER&&!n9:k!=STOCK_FW&&k!=STOCK_FW_10){ say(k<0?"unknown file":KNOWN[k].name); say(": not the original file this patch is for\n"); return BAD_FILE; }
   int ok=n9?build(driver_0409_ops,sizeof driver_0409_ops/sizeof*driver_0409_ops,driver_0409_new,want):d?build(driver_ops,sizeof driver_ops/sizeof*driver_ops,driver_new,want):build(firmware_ops,sizeof firmware_ops/sizeof*firmware_ops,firmware_new,want);
   if(!ok){ say("the patched file came out wrong, nothing written\n"); return BAD_FILE; }
   int f=open_(to,2); long n=0,r=0; if(f>=0){ while(n<KNOWN[want].size&&((r=put(f,made+n,KNOWN[want].size-n))>0||again(r))) if(r>0) n+=r; shut(f); }
@@ -125,8 +125,8 @@ static int begin(int c,char**v,int*f){ began=ms();
   if(c==3&&eq(v[1],"identify")){ int k=load(v[2]); say(k<0?"unknown":KNOWN[k].name); say("\n"); return k<0?BAD_FILE:OK; }
   if(c==5&&eq(v[1],"make")) return make(v[2],v[3],v[4]);
   int p=c>=3&&eq(v[2],"patched"); if(c<6||!eq(v[1],"flash")||(!p&&!eq(v[2],"stock"))){ say("usage: tool identify FILE | make driver|firmware ORIGINAL OUT | flash patched|stock FILE READY GO\n"); return BAD_FILE; }
-  if(load(v[3])!=(p?PATCHED_FW:STOCK_FW)){ say("RESULT wrong firmware file, nothing sent\n"); return BAD_FILE; }
-  say("file checked: "); say(v[2]); say("\n"); *f=0; return OK; }
+  int k=load(v[3]); if(p?k!=PATCHED_FW&&k!=PATCHED_FW_10:k!=STOCK_FW&&k!=STOCK_FW_10){ say("RESULT wrong firmware file, nothing sent\n"); return BAD_FILE; }
+  say("file checked: "); say(KNOWN[k].name); say("\n"); *f=0; return OK; }
 #ifdef HOST
 int main(int c,char**v){ signal(SIGPIPE,SIG_IGN); int f=0,r=begin(c,v,&f); if(f<0) return r;
   times t={atoi(v[7]),atoi(v[8]),atoi(v[9]),30,atoi(v[10]),atoi(v[11]),0}; return flash(atoi(v[6]),v[4],v[5],t); }

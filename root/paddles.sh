@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # Everything Elite Paddles does as root. Started through AYANEO's xsu.
 #   status              print what the app shows, change nothing
-#   import FILE         keep a copy of the original v9 firmware and make the patched one from it
+#   import FILE         keep a copy of the original v9 or v10 firmware and make the patched one from it
 #   flash patched|stock check, then guide and flash the controller chip (returns at once, see $S/flash.log)
 #   boot                after a restart: load the driver, only if the paddles were set up
 #   tap                 load the driver now;    on = the chip is already patched, use the paddles from now on
@@ -17,6 +17,10 @@ umask 077
 quit(){ echo "$1"; exit $2; }
 detach(){ setsid nohup sh "$me" "$@" >/dev/null 2>&1 </dev/null & }
 kind(){ "$tool" identify "$1" 2>/dev/null; }
+fw(){ # prints the version of the saved original file
+  case "$(kind $S/stock.bin)" in stock-firmware) echo 9;; stock-firmware-10) echo 10;; *) return 1;; esac; }
+pair(){ # the saved patched file was made from the saved original
+  case "$(kind $S/stock.bin) $(kind $S/patched.bin)" in 'stock-firmware patched-firmware'|'stock-firmware-10 patched-firmware-10') ;; *) return 1;; esac; }
 state(){ if [ -e $S/state ]; then cat $S/state; elif grep -qx OK $log 2>/dev/null; then echo on; else echo none; fi; }   # OK: set up with app 2.x
 setstate(){ echo $1 > $S/state.new && mv $S/state.new $S/state && sync; }
 level(){ l=$(dumpsys battery | sed -n 's/^ *level: \([0-9]*\).*/\1/p'); echo ${l:-0}; }
@@ -52,8 +56,8 @@ screen(){ dumpsys display 2>/dev/null | grep "^ *mScreenState=$1 *\$" >/dev/null
 cannotflash(){ # prints why flashing $1 must not start; fails if there is no reason
   problem && return 0
   [ "$(level)" -ge 60 ] || { echo "Charge the battery to 60% first. It is at $(level)%"; return 0; }
-  [ "$(kind $S/stock.bin)" = stock-firmware ] || { echo "Choose the original v9 firmware file first"; return 0; }
-  [ $1 = stock ] || [ "$(kind $S/patched.bin)" = patched-firmware ] || { echo "The patched firmware is missing. Choose the original file again"; return 0; }
+  fw >/dev/null || { echo "Choose AYANEO's original firmware file first"; return 0; }
+  [ $1 = stock ] || pair || { echo "The patched firmware is missing. Choose the original file again"; return 0; }
   for p in libpaddlescz.so paddles_cz; do alive $p && { echo "An older version of this app is still running. Restart the Pocket FIT Elite"; return 0; }; done
   [ ! -e $oldtime ] || { echo "An earlier attempt was cut off. Restart the Pocket FIT Elite and try again"; return 0; }
   if [ ! -e $repair ]; then                              # a chip that needs repair cannot pass these
@@ -119,19 +123,22 @@ status)
   why=$(problem) && echo "problem=$why"
   [ "$(id -u)" = 0 ] || exit 0
   echo "android=$(getprop ro.build.display.id)"; echo "state=$(state)"; on && echo "paddles=on" || echo "paddles=off"
-  [ "$(kind $S/stock.bin)" = stock-firmware ] && [ "$(kind $S/patched.bin)" = patched-firmware ] && echo "file=yes" || echo "file=no"
+  if pair; then echo "file=yes"; echo "version=$(fw)"; else echo "file=no"; fi
   [ -e $repair ] && echo "repair=yes"; [ -d $lock ] && echo "busy=yes"; [ -e $flag ] && [ ! -d $lock ] && echo "crashed=yes"
   [ -d $lock ] || { stuck && echo "stuck=yes"; }
   echo "battery=$(level)"; [ -e $flog ] && sed -n -e 's/^STEP /STEP=/p' -e 's/^END /END=/p' $flog | tail -1; tail -2 $log 2>/dev/null | head -1 | sed 's/^/log=/'
   exit 0;;
 import)
   why=$(problem) && quit "$why" 1; mkdir -p $S
-  case "$(kind "$2")" in stock-firmware) ;;
-  v8-firmware) quit "This is v8. The paddles need the original v9 file" 1;;
-  patched-firmware) quit "This file is already patched. Choose AYANEO's original v9 file" 1;;
-  *) quit "This is not AYANEO's original v9 firmware, or it is damaged" 1;; esac
-  cat "$2" > $S/stock.bin && [ "$(kind $S/stock.bin)" = stock-firmware ] || quit "Cannot save the file" 1
-  o=$("$tool" make firmware $S/stock.bin $S/patched.bin) || quit "$o" 1
+  [ ! -d $lock ] || quit "Busy. Wait a moment and try again" 1
+  k=$(kind "$2"); case "$k" in stock-firmware|stock-firmware-10) ;;
+  v8-firmware) quit "This is v8. The paddles need the original v9 or v10 file" 1;;
+  patched-firmware*) quit "This file is already patched. Choose AYANEO's original file" 1;;
+  *) quit "This is not AYANEO's original v9 or v10 firmware, or it is damaged" 1;; esac
+  # the files saved before stay in use until both new ones are complete
+  cat "$2" > $S/stock.new && [ "$(kind $S/stock.new)" = "$k" ] || { rm -f $S/stock.new; quit "Cannot save the file" 1; }
+  o=$("$tool" make firmware $S/stock.new $S/patched.new) || { rm -f $S/stock.new $S/patched.new; quit "$o" 1; }
+  sync; mv $S/stock.new $S/stock.bin && mv $S/patched.new $S/patched.bin && pair || quit "Cannot save the file" 1
   sync; quit OK 0;;
 flash)
   case "$2" in patched|stock) ;; *) quit "use flash patched or flash stock" 2;; esac

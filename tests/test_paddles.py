@@ -1,7 +1,8 @@
-"""Runs paddles.sh against a fake Elite: startup, importing, flashing and undo. Usage: python3 -I test_paddles.py tool_built_for_this_computer folder_with_stock.ko_stock-0409.ko_stock.bin_v8.bin [part/parts] [Android build, 20260320 or 20260409]"""
+"""Runs paddles.sh against a fake Elite: startup, importing, flashing and undo. Usage: python3 -I test_paddles.py tool_built_for_this_computer folder_with_stock.ko_stock-0409.ko_stock.bin_stock-v10.bin_v8.bin [part/parts] [Android build, 20260320 or 20260409] [firmware, 9 or 10] [only tests with this in their name]"""
 import os,pathlib,shutil,subprocess,sys,tempfile,time
 from concurrent.futures import ThreadPoolExecutor
 here=pathlib.Path(__file__).resolve().parent; TOOL=pathlib.Path(sys.argv[1]).resolve(); FILES=pathlib.Path(sys.argv[2]).resolve(); A9=sys.argv[4:5]==['20260409']; KO,OTHER=(FILES/x for x in (('stock-0409.ko','stock.ko') if A9 else ('stock.ko','stock-0409.ko'))); BUILD='01.00_%s_private_user'%('20260409' if A9 else '20260320')
+FW='10' if sys.argv[5:6]==['10'] else '9'; ORIG={'9':FILES/'stock.bin','10':FILES/'stock-v10.bin'}; NEW,OLD=ORIG[FW],ORIG['9' if FW=='10' else '10']
 LIB='''T=@T; R=$T/r; D=$R/sys/bus/spi/devices/spi0.0; has(){ [ -e $T/set.$1 ]; }
 input_dev(){ { echo 'N: Name="Xbox Wireless Controller"'; echo 'B: KEY=ffff000000000000 0 0'; echo; [ -z "$1" ] || { echo 'N: Name="AYANEO Controller"'; echo "B: KEY=$1 0 0 0 0"; echo; }; } > $R/proc/bus/input/devices; }
 '''
@@ -19,7 +20,7 @@ echo "insmod $k" >> $T/calls; echo "tc_mcu_joystick 1 0" > $R/proc/modules; { [ 
 case $(cat $T/state) in cz) has nopad || { has nocz && input_dev 7fdb000000000000 || input_dev 7fff000000000000; };; stock) input_dev 7fdb000000000000;; esac''')
 FAKE='''#!/bin/sh
 @LIBcase $1 in flash) ;; *) exec @TOOL "$@";; esac
-c=$(cat $T/rc); echo "flash $2" >>$T/calls; [ $(@TOOL identify $3) = $2-firmware ] || exit 2
+c=$(cat $T/rc); echo "flash $2" >>$T/calls; case $(@TOOL identify $3) in $2-firmware) v=9;; $2-firmware-10) v=10;; *) exit 2;; esac; echo $v > $T/sent
 [ $c = 12 ] || [ $c = 10 ] && { touch $T/launched; exit $c; }
 ln -sf /dev/ttyHS1 $R/proc/9/fd/4; has comeback && touch $T/run.com.ayaneo.gamewindow
 touch $T/launched $4; n=0; while [ ! -e $5 ] && [ $n -lt 30 ]; do /bin/sleep 0.03; n=$((n+1)); done
@@ -35,7 +36,7 @@ class Elite:
         shutil.copy(OTHER if o.pop('otherko',0) else KO,T/'r/vendor_dlkm/lib/modules/tc_mcu_joystick.ko'); (T/'app/libpaddles.so').write_text((here/'../root/paddles.sh').read_text().replace('sleep ',f'{T}/bin/sleep '));     # ksh has its own sleep
         (T/'app/libtool.so').write_text(FAKE.replace('@LIB',LIB.replace('@T',str(T))).replace('@TOOL',str(TOOL))); (T/'app/libtool.so').chmod(0o755)
         s.S=T/'r/data/local/tmp/paddles-cz'; st=o.pop('state','on'); st and (s.S/'state').write_text(st+'\n'); (T/'r/sys/bus/spi/devices/spi0.0/mcu_key_val').write_text(o.pop('key','key=0')+'\n')
-        if o.pop('files',1): shutil.copy(FILES/'stock.bin',s.S/'stock.bin'); subprocess.run([TOOL,'make','firmware',FILES/'stock.bin',s.S/'patched.bin'],check=True,capture_output=True)
+        if o.pop('files',1): shutil.copy(NEW,s.S/'stock.bin'); subprocess.run([TOOL,'make','firmware',NEW,s.S/'patched.bin'],check=True,capture_output=True)
         if not o.pop('noapps',0): [(T/f'run.com.ayaneo.{x}').touch() for x in ('settings','gamewindow')]; (T/'r/proc/7/fd/3').symlink_to('/dev/ttyHS1')
         for f,k in (('r/vendor_dlkm/lib/modules/tc_mcu_joystick.ko','badstock'),):
             if o.pop(k,0): (T/f).open('ab').write(b'x')
@@ -80,6 +81,7 @@ class Elite:
     def repair(s): return (s.S/'repair').exists()
     @property
     def wrote(s): return (s.T/'wrote').read_text().strip() if (s.T/'wrote').exists() else ''
+    sent=property(lambda s:(s.T/'sent').read_text().strip() if (s.T/'sent').exists() else '')
     def tidy(s,apps=True,time_='300000'):
         T=s.T; return all((T/f'run.com.ayaneo.{x}').exists() for x in ('settings','gamewindow'))==apps and (T/'timeout').read_text().strip()==time_ and not (s.S/'saved_timeout').exists() and not (s.S/'go').exists() and not s.lock and (not (T/'r/sys/power/wake_lock').exists() or (T/'r/sys/power/wake_unlock').exists()) and 'BUG' not in s.calls and 'NOMARK' not in s.calls
     def ok(s,state,text,flag=False,lock=False): return s.state==state and text in s.log+s.out and s.flag==flag and s.lock==lock and 'NOFLAG' not in s.calls and not s.err
@@ -126,8 +128,8 @@ def undo(sh):        # back to stock: the driver must stay off after the next re
     e=Elite(sh); e.go('flash','stock'); a='END OK' in e.flog and e.st()=='off' and e.wrote=='stock' and e.tidy(); e.boot(); e.go('boot'); time.sleep(.1); b=e.calls==[]; e.go('tap'); return e,a and b and 'not set up' in e.out and e.calls==[]
 def fresh(sh):       # just installed: nothing happens at startup, then import, flash and it works after a restart
     e=Elite(sh,state=None,files=0); e.go('boot'); time.sleep(.1); a=e.calls==[] and not list(e.S.iterdir()); e.go('status'); a=a and 'state=none' in e.out and 'file=no' in e.out and 'paddles=off' in e.out and not list(e.S.iterdir())
-    e.go('flash','patched'); a=a and 'Choose the original' in e.out and e.wrote==''; e.go('import',FILES/'stock.bin'); a=a and e.out=='OK'; e.go('status'); a=a and 'file=yes' in e.out
-    e.go('flash','patched'); a=a and e.state=='cz' and e.st()=='on'; e.go('status'); a=a and 'paddles=on' in e.out and 'END=OK' in e.out and 'busy' not in e.out; e.boot(); e.go('boot'); return e,a and e.state=='cz' and not e.err
+    e.go('flash','patched'); a=a and "Choose AYANEO's original" in e.out and e.wrote==''; e.go('import',NEW); a=a and e.out=='OK'; e.go('status'); a=a and 'file=yes' in e.out and 'version='+FW in e.out.split()
+    e.go('flash','patched'); a=a and e.state=='cz' and e.st()=='on' and e.sent==FW; e.go('status'); a=a and 'paddles=on' in e.out and 'END=OK' in e.out and 'busy' not in e.out; e.boot(); e.go('boot'); return e,a and e.state=='cz' and not e.err
 def imp(src,want):
     def f(sh):
         e=Elite(sh,files=0); q=src if isinstance(src,pathlib.Path) else e.T/'f'; 
@@ -140,7 +142,19 @@ def nofile(sh):
     e=Elite(sh); (e.S/'patched.bin').write_bytes(b'x'); e.go('flash','patched'); return e,'patched firmware is missing' in e.out and e.wrote=='' and e.tidy()
 def busyflash(sh):
     e=Elite(sh); (e.T/'r/dev/.paddles-cz').mkdir(); e.go('flash','patched'); return e,'Busy' in e.out and e.calls==[] and e.wrote==''
-P9=bytearray((FILES/'stock.bin').read_bytes()); P9[9]^=1
+def switch(sh):      # paddles on, then the other version is chosen, flashed and undone
+    e=Elite(sh); o='9' if FW=='10' else '10'; e.go('import',OLD); a=e.out=='OK' and e.wrote=='' and e.st()=='on'; e.go('status'); a=a and 'version='+o in e.out.split() and 'file=yes' in e.out
+    e.go('flash','patched'); a=a and 'END OK' in e.flog and e.sent==o and e.st()=='on' and e.tidy(); [(e.T/x).unlink() for x in ('launched','wrote')]
+    e.go('flash','stock'); return e,a and 'END OK' in e.flog and e.sent==o and e.st()=='off' and e.tidy()
+def keepold(sh):     # a wrong file must not replace the right ones
+    e=Elite(sh); old=[(e.S/x).read_bytes() for x in ('stock.bin','patched.bin')]; r=True
+    for b in (bytes(P9),b'hello',(FILES/'v8.bin').read_bytes(),old[1]): (e.T/'f').write_bytes(b); e.go('import',e.T/'f'); r=r and e.rc==1
+    e.go('status'); return e,r and [(e.S/x).read_bytes() for x in ('stock.bin','patched.bin')]==old and 'file=yes' in e.out and not list(e.S.glob('*.new'))
+def mismatch(sh):    # an import cut off between the two files: v9 and v10 mixed
+    e=Elite(sh); shutil.copy(OLD,e.S/'stock.bin'); e.go('status'); a='file=no' in e.out and 'version=' not in e.out; e.go('flash','patched'); a=a and 'patched firmware is missing' in e.out and e.wrote==''; e.go('import',OLD); e.go('status'); return e,a and 'file=yes' in e.out
+def busyimport(sh):
+    e=Elite(sh); (e.T/'r/dev/.paddles-cz').mkdir(); e.go('import',OLD); return e,'Busy' in e.out and (e.S/'stock.bin').read_bytes()==NEW.read_bytes()
+P9=bytearray(NEW.read_bytes()); P9[9]^=1
 def dm(*n): return ''.join(f'[ {x}] mcu_joystick spi0.0: '+('Head check failed: 0x0000\n' if x>0 else 'ok\n').replace('-','') for x in n)
 def stuck(text,want):
     def f(sh): e=Elite(sh,dmesg=text); e.go('status'); return e,('stuck=yes' in e.out)==want and 'state=on' in e.out and not e.err
@@ -153,7 +167,7 @@ F=[('chip not answering',stuck(dm(3081.1,3081.2,3081.3,3081.4,3081.5),True)),('o
 ('screen never turned off',fl('patched','screen was not turned off',screen='ON')),('screen still off in update mode',fl('patched','screen did not come on',after='OFF')),('AYANEO app comes back',fl('patched','app came back',comeback=1)),
 ('timeout never set',fl('patched','END OK','patched',timeout='null',time_='null')),('timeout unreadable',fl('patched','Cannot read the screen timeout',notime=1)),('low battery',fl('patched','Charge the battery',battery='59')),('button held',fl('patched','Let go',key='key=1')),
 ('AYANEO app not running',fl('patched','Open it once',apps=False,noapps=1)),('wrong Android',fl('patched',"not supported: x",build='x')),('wrong device, flash',fl('patched','not a Pocket FIT Elite',device='PocketFIT')),('other driver, flash',fl('patched','not the version',badstock=1)),('not root, flash',fl('patched','No root',uid=2000)),
-('patched file missing',nofile),('flash while busy',busyflash),('import v8',imp(FILES/'v8.bin','This is v8')),('import damaged file',imp(bytes(P9),'not AYANEO')),('import something else',imp(b'hello','not AYANEO')),('import nothing',imp(pathlib.Path('/nonexistent'),'not AYANEO'))]
+('patched file missing',nofile),('flash while busy',busyflash),('choose the other version, flash, undo',switch),('wrong file keeps the right one',keepold),('v9 and v10 files mixed',mismatch),('choosing a file while busy',busyimport),('import v8',imp(FILES/'v8.bin','This is v8')),('import damaged file',imp(bytes(P9),'not AYANEO')),('import something else',imp(b'hello','not AYANEO')),('import nothing',imp(pathlib.Path('/nonexistent'),'not AYANEO'))]
 UPD='not the version'; NB='This Android version is not supported'; C=[('restart',simple('cz','OK',SW,'boot')),('opened by hand',simple('cz','Starting the paddles',SW,'tap')),('controller ready late',simple('cz','OK',SW,'boot',ready_at=40,asleep=1)),
 ('screen stays off',simple('stock','not ready',[],asleep=1)),('saved AYANEO mode not applied',simple('cz','applying the saved',['MODE',*SW],'boot',mode=0,style='5505000000000000')),('same, screen on later',simple('cz','applying the saved',['MODE',*SW],'boot',mode=0,style='5505000000000000',asleep=1,wake_at=40)),('AYANEO app applies it in time',simple('cz','OK',SW,'boot',ready_at=15,style='5505000000000000')),('owner chose Xbox mode',simple('stock',"not ready: mode '0'",[],mode=0,style='5505010000000000')),('no saved choice',simple('stock',"not ready: mode '0'",[],mode=0)),('keyboard mode on',simple('stock',"not ready: mode '0'",[],mode=0,style='5505000000000000',kbm='true')),('saved choice but screen off',simple('stock','not ready',[],mode=0,asleep=1,style='5505000000000000')),('other controller mode',simple('stock',"not ready: mode '2'",[],mode=2)),('started, opened, restarted again',twice),('two at once',busy),('crash, two restarts, then opened',crash),('clean failure is not repeated at restart',failed_once),
 ('old background program running',translator),('old background program stuck',simple('stock','did not stop',[],translator=1,stuck=1)),
@@ -168,7 +182,7 @@ def one(a):
     except Exception as x: r,t=False,f' {type(x).__name__}: {x}'
     return r,f"{'ok  ' if r else 'FAIL'} {pathlib.Path(sh).name:4} {n}{t}"
 SH=[s for s in ('/bin/dash','/bin/ksh','/bin/bash') if os.path.exists(s)]
-J=[(s,c) for s in SH for c in C+F]; a,b=map(int,(sys.argv[3] if len(sys.argv)>3 else '1/1').split('/')); J=J[a-1::b]
+J=[(s,c) for s in SH for c in C+F if len(sys.argv)<7 or sys.argv[6] in c[0]]; a,b=map(int,(sys.argv[3] if len(sys.argv)>3 else '1/1').split('/')); J=J[a-1::b]
 with ThreadPoolExecutor(4) as p: L=list(p.map(one,J))
 for r,t in L:
     if not r or '-v' in sys.argv: print(t)

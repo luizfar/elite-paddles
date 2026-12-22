@@ -30,7 +30,7 @@ public final class Main extends Activity {
     private LinearLayout main, ask;
     private TextView askTitle, askText;
     private CheckBox agree;
-    private String asking;
+    private String asking, version = "";
     private boolean visible;
 
     @Override protected void onCreate(Bundle b) {
@@ -38,7 +38,7 @@ public final class Main extends Activity {
         LinearLayout l = main = column();
         title = label(l, 24); bad = label(l, 16); text = label(l, 16);
         bad.setTextColor(0xffd32f2f);
-        choose = button(l, "Choose the original v9 file", () -> startActivityForResult(
+        choose = button(l, "", () -> startActivityForResult(
             new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK));
         flash = button(l, "", () -> confirm("patched"));
         start = button(l, "Start the paddles", () -> act("tap"));
@@ -104,7 +104,7 @@ public final class Main extends Activity {
     private void show(View v) {
         title.setText(v.title); text.setText(v.text); bad.setText(v.bad);
         set(bad, !v.bad.isEmpty()); set(choose, v.choose); set(flash, v.flash); set(start, v.start); set(undo, v.undo);
-        flash.setText(v.flashLabel);
+        flash.setText(v.flashLabel); choose.setText(v.chooseLabel); version = v.version;
     }
 
     private static void set(android.view.View v, boolean on) { v.setVisibility(on ? android.view.View.VISIBLE : android.view.View.GONE); }
@@ -121,8 +121,8 @@ public final class Main extends Activity {
         asking = which;
         boolean p = which.equals("patched");
         askTitle.setText(p ? "Flash the paddles firmware?" : "Flash AYANEO's original firmware?");
-        askText.setText("This replaces the controller's firmware with " + (p ? "a patched version 9" : "AYANEO's version 9")
-            + ", whichever version is on it now. Some owners report random button presses on version 9.\n\n"
+        askText.setText("This replaces the controller's firmware with " + (p ? "a patched version " : "AYANEO's version ") + version
+            + ", whichever version is on it now. Some owners report random button presses on version 9. Version 10 has the same code, so it may have them too.\n\n"
             + "Plug in the charger and close your games. Leave the screen on: the next steps appear after you tap Start.");
         agree.setChecked(false);
         go.setEnabled(false);

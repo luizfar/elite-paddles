@@ -1,4 +1,4 @@
-@ KR02 v9: unmapped paddles report in SPI value 0x89 (low byte right, high byte left). Mapped paddles behave as stock.
+@ KR02 v9 and v10, whose code is the same: unmapped paddles report in SPI value 0x89 (low byte right, high byte left). Mapped paddles behave as stock.
 @ Three in-place edits, same file size. r4 = button records, then packet struct; r5 = button flags.
 .syntax unified
 .thumb

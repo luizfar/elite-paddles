@@ -1,7 +1,7 @@
-"""Offline. Build the paddle firmware and compare it with stock v9 in a Thumb simulator. Usage: python3 -I simulate.py stock_v9.bin out.bin"""
+"""Offline. Build the paddle firmware and compare it with the stock one (v9 or v10) in a Thumb simulator. Usage: python3 -I simulate.py stock.bin out.bin"""
 import hashlib,pathlib,random,re,struct,subprocess,sys,tempfile
 B=0x800c000; stock=pathlib.Path(sys.argv[1]).read_bytes(); sha=lambda b:hashlib.sha256(b).hexdigest()
-assert sha(stock)=='1a43b810b4a5d19ea6e41c14b2b4b1b734b2959a12b200f38868221dc01ee0fe'
+assert sha(stock) in ('1a43b810b4a5d19ea6e41c14b2b4b1b734b2959a12b200f38868221dc01ee0fe','66bd67fb0bcd7fbc17b14758b9182722079aa943515f05f17bdaf0fb8ff7912e')     # v9, v10
 T=pathlib.Path(tempfile.mkdtemp()); here=pathlib.Path(__file__).parent; CC=['clang','-target','armv7em-none-eabi','-mcpu=cortex-m4','-mfloat-abi=hard','-c']
 def text(o):
     b=o.read_bytes(); sh,=struct.unpack_from('<I',b,32); n,si=struct.unpack_from('<HH',b,48); X=[struct.unpack_from('<10I',b,sh+40*i) for i in range(n)]
