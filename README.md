@@ -24,6 +24,8 @@ Read the next section before you install it.
 
 1. You must provide the firmware file for the app to patch and flash it (see below how).
 The app checks the device, the Android build, AYANEO's driver and your file, and refuses any file that is not valid.
+2. With the file in hand, you flash the controller firmware. The app will walk you through the process.
+3. Once the firmware is flashed, you must keep the app installed as it loads the needed driver patch every time you start/restart your device.
 
 **This application was only tested on my device, using both builds `20260409` and `20260320`.**
 
