@@ -11,8 +11,8 @@ R=${R:-}; here=$(cd "$(dirname "$0")" && pwd); me=$here/libpaddles.so; tool=$her
 S=$R/data/local/tmp/paddles-cz; log=$S/log; flog=$S/flash.log; flag=$S/unfinished; repair=$S/repair; ko=$S/driver.ko
 READY=$S/ready; GO=$S/go; oldtime=$S/saved_timeout; lock=$R/dev/.paddles-cz
 stock=$R/vendor_dlkm/lib/modules/tc_mcu_joystick.ko; dev=$R/sys/bus/spi/devices/spi0.0; mode=$dev/mcu_input_mode
-AYA=com.ayaneo.settings; GW=com.ayaneo.gamewindow; APP=local.paddles.cz/.Main
-BUILD=01.00_20260320_private_user; KERNEL=6.6.82-android15-8-maybe-dirty-4k
+AYACONF=$R/data/system/aya; AYA=com.ayaneo.settings; GW=com.ayaneo.gamewindow; APP=local.paddles.cz/.Main
+KERNEL=6.6.82-android15-8-maybe-dirty-4k
 umask 077
 quit(){ echo "$1"; exit $2; }
 detach(){ setsid nohup sh "$me" "$@" >/dev/null 2>&1 </dev/null & }
@@ -28,15 +28,19 @@ keys(){ sed -n '/Name="AYANEO Controller"/,/^$/s/^B: KEY=\([0-9a-f]*\) .*/\1/p' 
 pad(){ [ -n "$(keys)" ]; }
 on(){ [ "$(keys)" = 7fff000000000000 ]; }              # AYANEO's driver has no C and Z: 7fdb000000000000
 awake(){ dumpsys power | grep 'mWakefulness=Awake' >/dev/null; }
+forgotten(){ # still in Xbox mode with the screen on, although the owner's saved choice in AYANEO's settings is AYANEO mode
+  bound && [ "$(getmode)" = 0 ] && awake && [ "$(cat $AYACONF/aya_controller_style_v2.conf 2>/dev/null)" = 5505000000000000 ] && [ "$(cat $AYACONF/aya_keyboard_mouse_mode_on.conf 2>/dev/null)" != true ]; }
 normal(){ bound && [ "$(getmode)" = 1 ] && pad && awake; }
 waitfor(){ n=0; until "$@"; do n=$((n+1)); [ $n -ge 50 ] && return 1; sleep 0.1; done; }
 put(){ insmod "$1" && waitfor bound; }
 wake(){ echo 1 > $mode; input keyevent KEYCODE_SLEEP; sleep 2; input keyevent KEYCODE_WAKEUP; waitfor pad; }
+ours(){ # the AYANEO driver that belongs to this Android build
+  case "$(getprop ro.build.display.id)" in 01.00_20260320_private_user) echo stock-driver;; 01.00_20260409_private_user) echo stock-driver-0409;; *) return 1;; esac; }
 problem(){ # prints why this device cannot be used; fails if there is no reason
   if [ "$(id -u)" != 0 ]; then echo "No root access"
   elif [ "$(getprop ro.product.device)" != PocketFITElite ]; then echo "This is not a Pocket FIT Elite"
-  elif [ "$(getprop ro.build.display.id)" != $BUILD ] || [ "$(uname -r)" != $KERNEL ]; then echo "This Android version is not supported: $(getprop ro.build.display.id)"
-  elif [ "$(kind $stock)" != stock-driver ]; then echo "AYANEO's controller driver is not the version this was made for"
+  elif ! want=$(ours) || [ "$(uname -r)" != $KERNEL ]; then echo "This Android version is not supported: $(getprop ro.build.display.id)"
+  elif [ "$(kind $stock)" != "$want" ]; then echo "AYANEO's controller driver is not the version this was made for"
   else return 1; fi; }
 # ---- the controller chip
 stuck(){ # the chip stopped answering, for example because it was left in update mode: the last 5 driver messages are failures, the newest under 5 seconds old
@@ -134,7 +138,7 @@ flash)
   [ ! -d $lock ] || quit "Busy. Wait a moment and try again" 1
   recover; why=$(cannotflash $2) && quit "$why" 1
   rm -f $flog; detach write $2; quit OK 0;;
-boot) [ "$(id -u)" = 0 ] || exit 0; recover; [ "$(state)" = on ] && detach run; exit 0;;
+boot) [ "$(id -u)" = 0 ] || exit 0; recover; [ "$(state)" = on ] && detach run; quit STARTED 0;;   # the app tries again until it sees this
 on) why=$(problem) && quit "$why" 1; mkdir -p $S; setstate on; quit OK 0;;
 tap)
   why=$(problem) && quit "$why" 1
@@ -158,9 +162,12 @@ why=$(problem) && quit "$why" 1
 on && quit "already on" 0
 [ ! -e $flag ] || quit "The last start did not finish, so AYANEO's driver was left alone. Open the app to try again" 1
 "$tool" make driver $stock $ko || quit "Could not make the driver" 1
-i=0; k=0                                               # wait until the controller has been normal for 5 seconds, 10 minutes at most
+i=0; k=0; f=0                                          # wait until the controller has been normal for 5 seconds, 10 minutes at most
 while [ $k -lt 5 ]; do [ $i -lt 600 ] || quit "The controller was not ready: mode '$(getmode)'" 1
-  if normal; then k=$((k+1)); else k=0; fi; i=$((i+1)); sleep 1; done
+  if normal; then k=$((k+1)); else k=0; fi
+  if forgotten; then f=$((f+1)); else f=0; fi            # AYANEO's app sometimes does not apply the choice after a restart: after 20 seconds, do it for it
+  [ $f != 20 ] || { echo "applying the saved AYANEO mode"; echo 1 > $mode; }
+  i=$((i+1)); sleep 1; done
 for t in libpaddlescz.so paddles_cz; do p=$(pidof $t) && kill $p; done
 gone(){ ! pidof libpaddlescz.so >/dev/null && ! pidof paddles_cz >/dev/null; }
 waitfor gone || quit "The old background program did not stop" 1

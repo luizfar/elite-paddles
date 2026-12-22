@@ -1,7 +1,7 @@
 """Simulated controller chip with its own flash memory: checks results, every byte sent and what ends up stored."""
 import hashlib,pathlib,random,socket,subprocess,sys,tempfile,threading,time
 from concurrent.futures import ThreadPoolExecutor
-here=pathlib.Path(__file__).parent; TOOL=sys.argv[1]; FILES=pathlib.Path(sys.argv[2]);     # a folder with stock.bin, stock.ko and v8.bin, not part of the project
+here=pathlib.Path(__file__).parent; TOOL=sys.argv[1]; FILES=pathlib.Path(sys.argv[2]);     # a folder with stock.bin, stock.ko, stock-0409.ko and v8.bin, not part of the project
 BOOT=b'firmware updata mode runing'; NORMAL=b'osKernel Start...\r\n'
 tmp=pathlib.Path(tempfile.mkdtemp())
 def make(what,src,name): return subprocess.run([TOOL,'make',what,str(src),str(tmp/name)],capture_output=True,text=True)
@@ -59,15 +59,15 @@ sha=lambda b:hashlib.sha256(b).hexdigest()
 def made(name,what,src,want):
     out=name.replace(' ','_'); r=make(what,src,out); f=tmp/out; ok=(r.returncode==0 and sha(f.read_bytes())==want) if want else (r.returncode!=0 and not f.exists()); return f"{'ok  ' if ok else 'FAIL'} {name}"+('' if ok else r.stdout+r.stderr),ok
 def bent(src,at,n): b=bytearray(pathlib.Path(src).read_bytes()); b[at]^=1; return mk(n,bytes(b))
-KO=FILES/'stock.ko'; V8=FILES/'v8.bin'
+KO=FILES/'stock.ko'; K9=FILES/'stock-0409.ko'; V8=FILES/'v8.bin'
 def fuzz():
     """Any single changed bit in an original must be refused."""
     rng=random.Random(3); bad=0
     for k in range(60):
-        for what,src in (('firmware',FILES/'stock.bin'),('driver',KO)):
-            r=make(what,bent(src,rng.randrange(src.stat().st_size),f'z{k}{what}'),f'zo{k}{what}'); bad+=r.returncode==0 or (tmp/f'zo{k}{what}').exists()
-    return f"{'ok  ' if not bad else 'FAIL'} 120 damaged originals refused",not bad
-C=[lambda:made('make driver','driver',KO,'84e029de1d4b1483a109e9909f718871f91105277063bd4e45f2752056307afe'),lambda:made('make firmware','firmware',FILES/'stock.bin','4a360fec0fd5673ed8b0b84f687c18ce5a898cab6f0abaa973873d97ab876c94'),
+        for what,src in (('firmware',FILES/'stock.bin'),('driver',KO),('driver',K9)):
+            r=make(what,bent(src,rng.randrange(src.stat().st_size),f'z{k}{src.name}'),f'zo{k}{src.name}'); bad+=r.returncode==0 or (tmp/f'zo{k}{src.name}').exists()
+    return f"{'ok  ' if not bad else 'FAIL'} 180 damaged originals refused",not bad
+C=[lambda:made('make driver 0409','driver',K9,'4495fb96b53aba0f77e7dce8d84017851ba7be2e5f8ed45a9b727ed17a56a200'),lambda:made('make driver','driver',KO,'84e029de1d4b1483a109e9909f718871f91105277063bd4e45f2752056307afe'),lambda:made('make firmware','firmware',FILES/'stock.bin','4a360fec0fd5673ed8b0b84f687c18ce5a898cab6f0abaa973873d97ab876c94'),
 lambda:made('v8 given as v9','firmware',V8,None),lambda:made('patched given as original','firmware',tmp/'patched.bin',None),lambda:made('driver given as firmware','firmware',KO,None),lambda:made('firmware given as driver','driver',FILES/'stock.bin',None),lambda:made('missing file','driver',tmp/'none',None),fuzz,
 lambda:case('patched, clean','patched',0,'patched',N,1),lambda:case('stock, clean','stock',0,'stock',N,1),
 lambda:case('slow answer while erasing','patched',0,'patched',N,1,at=0,fault='slow'),lambda:case('answer in pieces','patched',0,'patched',N,1,at=77,fault='pieces'),

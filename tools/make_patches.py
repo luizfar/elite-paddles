@@ -1,7 +1,8 @@
 """Describes our two changes as "copy this part of your own file, then insert these bytes of ours", so the project ships no AYANEO file.
-Usage: python3 -I make_patches.py stock_driver.ko patched_driver.ko stock_v9.bin patched_v9.bin stock_v8.bin > ../native/patches.h"""
+Usage: python3 -I make_patches.py stock_driver.ko patched_driver.ko stock_v9.bin patched_v9.bin stock_v8.bin stock_driver_0409.ko patched_driver_0409.ko > ../native/patches.h
+The first driver is from Android build 01.00_20260320, the second from 01.00_20260409."""
 import hashlib,pathlib,sys
-A=[pathlib.Path(p).read_bytes() for p in sys.argv[1:6]]; sha=lambda b:hashlib.sha256(b).digest()
+A=[pathlib.Path(p).read_bytes() for p in sys.argv[1:8]]; sha=lambda b:hashlib.sha256(b).digest()
 words=lambda b:'{'+','.join('0x'+sha(b)[i:i+4].hex() for i in range(0,32,4))+'}'
 K=12                                   # shorter runs than this are written out instead of copied
 def ops(src,dst):
@@ -21,12 +22,12 @@ def ops(src,dst):
     flush(); return out
 print('// Made by tools/make_patches.py. Holds only our own bytes and positions in the original files.')
 total=0
-for name,src,dst in (('driver',A[0],A[1]),('firmware',A[2],A[3])):
+for name,src,dst in (('driver',A[0],A[1]),('driver_0409',A[5],A[6]),('firmware',A[2],A[3])):
     o=ops(src,dst); data=b''.join(x[1] for x in o if x[0] is None); back=b''.join(x[1] if x[0] is None else src[x[0]:x[0]+x[1]] for x in o); assert back==dst
     print(f'static const u8 {name}_new[]={{'+','.join(map(str,data))+'};')
     print(f'static const int {name}_ops[][2]={{'+','.join('{-1,%d}'%len(x[1]) if x[0] is None else '{%d,%d}'%x for x in o)+'};')
     print(f'{name}: {len(o)} steps, {len(data)} new bytes of {len(dst)}',file=sys.stderr)
-print('enum { STOCK_DRIVER,PATCHED_DRIVER,STOCK_FW,PATCHED_FW,V8_FW,KINDS };')
+print('enum { STOCK_DRIVER,PATCHED_DRIVER,STOCK_FW,PATCHED_FW,V8_FW,STOCK_DRIVER_0409,PATCHED_DRIVER_0409,KINDS };')
 print('static const struct { char name[20]; int size; u32 hash[8]; } KNOWN[KINDS]={')
-for n,b in zip(('stock-driver','patched-driver','stock-firmware','patched-firmware','v8-firmware'),A): print(f' {{"{n}",{len(b)},{words(b)}}},')
+for n,b in zip(('stock-driver','patched-driver','stock-firmware','patched-firmware','v8-firmware','stock-driver-0409','patched-driver-0409'),A): print(f' {{"{n}",{len(b)},{words(b)}}},')
 print('};')

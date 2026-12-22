@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Offline: patch your own stock tc_mcu_joystick.ko. Usage: python3 -I build_driver.py stock.ko out.ko"""
 import hashlib,pathlib,struct,subprocess,sys,tempfile
-STOCK='f18cf542f06a5e2d3e771cf3e90adc60b81345b311077b709a7650b82493ceca'
+# Android build: end of AYANEO's code, and where our hooks go. The two drivers differ in one function, so later code sits 12 bytes earlier in the newer one.
+BUILDS={'f18cf542f06a5e2d3e771cf3e90adc60b81345b311077b709a7650b82493ceca':('01.00_20260320',0x43c4,0),
+        '31ef3470afc8c614c29d3e94b80b22fc2726728708a6aeb869f4a678be599ecf':('01.00_20260409',0x43b8,-12)}
 here=pathlib.Path(__file__).parent; src=pathlib.Path(sys.argv[1]).read_bytes()
-if hashlib.sha256(src).hexdigest()!=STOCK: sys.exit('Not the driver from Android build 01.00_20260320')
+if hashlib.sha256(src).hexdigest() not in BUILDS: sys.exit('Not the driver from Android build 01.00_20260320 or 01.00_20260409')
+BUILD,END,D=BUILDS[hashlib.sha256(src).hexdigest()]
 def elf(b):
     sh,=struct.unpack_from('<Q',b,40); n,si=struct.unpack_from('<HH',b,60)
     S=[list(struct.unpack_from('<IIQQQQIIQQ',b,sh+64*i)) for i in range(n)]
@@ -19,12 +22,12 @@ with tempfile.TemporaryDirectory() as d:
 _,OS,ON=elf(ob); oy=syms(ob,OS,ON); t=OS[ON.index('.text')]; stub=bytearray(ob[t[4]:t[4]+t[5]]); r=OS[ON.index('.rela.text')]
 rel=[struct.unpack_from('<QQq',ob,r[4]+24*i) for i in range(r[5]//24)]
 sh,S,N=elf(src); Y=syms(src,S,N); T,B,R=N.index('.text'),N.index('.bss'),next(i for i,s in enumerate(S) if N[i].startswith('.rela.text') and s[7]==N.index('.text'))
-base,bss=S[T][5],S[B][5]; assert (base,bss,base%4)==(0x43c4,0x30,0)
+base,bss=S[T][5],S[B][5]; assert (base,bss,base%4)==(END,0x30,0)
 text=bytearray(src[S[T][4]:S[T][4]+base])
 def branch(a,b): d=b-a; assert d%4==0 and abs(d)<1<<27; return struct.pack('<I',0x14000000|(d//4&0x3ffffff))
-HOOK={0x2a44:('init_cz',0xaa1f03f7),0x27ec:('event_cz',0x2a1f03e1),0x1488:('ask_cz',0x52901048),0x1560:('keep_cz',0x39437668),0xf2c:('poll_cz',0x7855a268)}
-BACK={'back_init':0x2a48,'back_event':0x27fc,'back_ask':0x1490,'back_keep':0x1564,'back_poll':0xf30}
-assert struct.unpack_from('<I',text,0x1458)[0]==0x52800123; struct.pack_into('<I',text,0x1458,0x52800143)     # 9 values -> 10
+HOOK={0x2a44+D:('init_cz',0xaa1f03f7),0x27ec+D:('event_cz',0x2a1f03e1),0x1488+D:('ask_cz',0x52901048),0x1560+D:('keep_cz',0x39437668),0xf2c:('poll_cz',0x7855a268)}
+BACK={'back_init':0x2a48+D,'back_event':0x27fc+D,'back_ask':0x1490+D,'back_keep':0x1564+D,'back_poll':0xf30}
+assert struct.unpack_from('<I',text,0x1458+D)[0]==0x52800123; struct.pack_into('<I',text,0x1458+D,0x52800143)     # 9 values -> 10
 relsS=[struct.unpack_from('<QQq',src,S[R][4]+24*i) for i in range(S[R][5]//24)]
 for at,(label,was) in HOOK.items():
     assert struct.unpack_from('<I',text,at)[0]==was and all(x[0]!=at for x in relsS)
@@ -46,4 +49,4 @@ def setsec(i,off=None,size=None):
     struct.pack_into('<Q',out,sh+64*i+32,size)
 setsec(T,pt,len(nt)); setsec(R,pr,S[R][5]+24*len(new)); setsec(B,None,bss+4)
 pathlib.Path(sys.argv[2]).write_bytes(out)
-print('added',len(stub),'bytes of code,',len(new),'relocations;',len(out),'bytes',hashlib.sha256(out).hexdigest())
+print(BUILD,'added',len(stub),'bytes of code,',len(new),'relocations;',len(out),'bytes',hashlib.sha256(out).hexdigest())

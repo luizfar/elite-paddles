@@ -1,7 +1,7 @@
-"""Runs paddles.sh against a fake Elite: startup, importing, flashing and undo. Usage: python3 -I test_paddles.py tool_built_for_this_computer folder_with_stock.ko_stock.bin_v8.bin [part/parts]"""
+"""Runs paddles.sh against a fake Elite: startup, importing, flashing and undo. Usage: python3 -I test_paddles.py tool_built_for_this_computer folder_with_stock.ko_stock-0409.ko_stock.bin_v8.bin [part/parts] [Android build, 20260320 or 20260409]"""
 import os,pathlib,shutil,subprocess,sys,tempfile,time
 from concurrent.futures import ThreadPoolExecutor
-here=pathlib.Path(__file__).resolve().parent; TOOL=pathlib.Path(sys.argv[1]).resolve(); FILES=pathlib.Path(sys.argv[2]).resolve(); KO=FILES/'stock.ko'
+here=pathlib.Path(__file__).resolve().parent; TOOL=pathlib.Path(sys.argv[1]).resolve(); FILES=pathlib.Path(sys.argv[2]).resolve(); A9=sys.argv[4:5]==['20260409']; KO,OTHER=(FILES/x for x in (('stock-0409.ko','stock.ko') if A9 else ('stock.ko','stock-0409.ko'))); BUILD='01.00_%s_private_user'%('20260409' if A9 else '20260320')
 LIB='''T=@T; R=$T/r; D=$R/sys/bus/spi/devices/spi0.0; has(){ [ -e $T/set.$1 ]; }
 input_dev(){ { echo 'N: Name="Xbox Wireless Controller"'; echo 'B: KEY=ffff000000000000 0 0'; echo; [ -z "$1" ] || { echo 'N: Name="AYANEO Controller"'; echo "B: KEY=$1 0 0 0 0"; echo; }; } > $R/proc/bus/input/devices; }
 '''
@@ -9,7 +9,7 @@ STUB=dict(dmesg='cat $T/dmesg',id='echo $(cat $T/uid)',date='echo now',sync=':',
  getprop='[ $1 = ro.product.device ] && cat $T/device || cat $T/build',dumpsys='case $1 in battery) echo "  level: $(cat $T/battery)";; display) [ -e $T/launched ] && f=after || f=screen; echo "  mScreenState=$(cat $T/$f)";; *) echo "  mWakefulness=$(cat $T/awake)";; esac',
  settings='case $1 in get) has notime || cat $T/timeout;; put) echo "$4" >$T/timeout;; delete) echo null >$T/timeout;; esac',
  am='''echo "am $1 $5" >>$T/am; case $1 in force-stop) rm -f $T/run.$4; [ $4 = com.ayaneo.gamewindow ] && rm -f $R/proc/7/fd/3;; startservice) has noback || { touch $T/run.com.ayaneo.gamewindow; ln -sf /dev/ttyHS1 $R/proc/7/fd/3; };; start) case $5 in com.ayaneo*) has noback || touch $T/run.com.ayaneo.settings;; esac;; esac; exit 0''',
- sleep='''[ $1 = 0.2 ] && { /bin/sleep 0.02; exit 0; }; n=$(($(cat $T/ticks)+1)); echo $n > $T/ticks; if [ "$n" = "$(cat $T/ready_at)" ]; then echo Awake > $T/awake; echo "input_mode=dpad(1)" > $D/mcu_input_mode; fi; [ $1 = 20 ] && has diedlater && rm -f $D/driver; exit 0''',
+ sleep='''[ $1 = 1 ] && [ "$(cat $D/mcu_input_mode)" = 1 ] && { echo MODE >> $T/calls; echo "input_mode=dpad(1)" > $D/mcu_input_mode; }; [ $1 = 0.2 ] && { /bin/sleep 0.02; exit 0; }; n=$(($(cat $T/ticks)+1)); echo $n > $T/ticks; if [ "$n" = "$(cat $T/ready_at)" ]; then echo Awake > $T/awake; echo "input_mode=dpad(1)" > $D/mcu_input_mode; fi; [ "$n" = "$(cat $T/wake_at)" ] && echo Awake > $T/awake; [ $1 = 20 ] && has diedlater && rm -f $D/driver; exit 0''',
  pidof='[ -e $T/run.$1 ] && { echo 7; exit 0; }; [ $1 = libpaddlescz.so ] && [ -s $T/tr ] && p=$(cat $T/tr) && kill -0 $p 2>/dev/null && echo $p',
  rmmod='[ -e $T/launched ] && [ ! -e $T/wrote ] && echo BUG >> $T/calls; echo rmmod >> $T/calls; has norm && exit 1; : > $R/proc/modules; rm -f $D/driver; input_dev; echo none > $T/state',
  insmod='''[ -s $R/proc/modules ] && exit 1; [ -e $R/data/local/tmp/paddles-cz/unfinished ] || echo NOFLAG >> $T/calls
@@ -30,9 +30,9 @@ class Elite:
     def __init__(s,sh,**o):
         s.sh=sh; s.T=T=pathlib.Path(tempfile.mkdtemp()); s.kid=None; s.keep=False
         for d in ('bin','app','r/vendor_dlkm/lib/modules','r/sys/bus/spi/devices/spi0.0','r/proc/bus/input','r/data/local/tmp/paddles-cz','r/dev','r/proc/7/fd','r/proc/9/fd','r/sys/power'): (T/d).mkdir(parents=True)
-        for k,v in dict(uid='0',device='PocketFITElite',build='01.00_20260320_private_user',kernel='6.6.82-android15-8-maybe-dirty-4k',ready_at='x',battery='90',screen='OFF',after='ON',timeout='300000',rc='0').items(): (T/k).write_text(str(o.pop(k,v))+'\n')
+        for k,v in dict(uid='0',device='PocketFITElite',build=BUILD,kernel='6.6.82-android15-8-maybe-dirty-4k',ready_at='x',wake_at='x',battery='90',screen='OFF',after='ON',timeout='300000',rc='0').items(): (T/k).write_text(str(o.pop(k,v))+'\n')
         s.late='' if (T/'ready_at').read_text().strip()=='x' else 1
-        shutil.copy(KO,T/'r/vendor_dlkm/lib/modules/tc_mcu_joystick.ko'); (T/'app/libpaddles.so').write_text((here/'../root/paddles.sh').read_text().replace('sleep ',f'{T}/bin/sleep '));     # ksh has its own sleep
+        shutil.copy(OTHER if o.pop('otherko',0) else KO,T/'r/vendor_dlkm/lib/modules/tc_mcu_joystick.ko'); (T/'app/libpaddles.so').write_text((here/'../root/paddles.sh').read_text().replace('sleep ',f'{T}/bin/sleep '));     # ksh has its own sleep
         (T/'app/libtool.so').write_text(FAKE.replace('@LIB',LIB.replace('@T',str(T))).replace('@TOOL',str(TOOL))); (T/'app/libtool.so').chmod(0o755)
         s.S=T/'r/data/local/tmp/paddles-cz'; st=o.pop('state','on'); st and (s.S/'state').write_text(st+'\n'); (T/'r/sys/bus/spi/devices/spi0.0/mcu_key_val').write_text(o.pop('key','key=0')+'\n')
         if o.pop('files',1): shutil.copy(FILES/'stock.bin',s.S/'stock.bin'); subprocess.run([TOOL,'make','firmware',FILES/'stock.bin',s.S/'patched.bin'],check=True,capture_output=True)
@@ -40,6 +40,7 @@ class Elite:
         for f,k in (('r/vendor_dlkm/lib/modules/tc_mcu_joystick.ko','badstock'),):
             if o.pop(k,0): (T/f).open('ab').write(b'x')
         (T/'dmesg').write_text(o.pop('dmesg','[    1.0] mcu_joystick spi0.0: probe ok\n')); (T/'r/proc/uptime').write_text('3081.90 1.0\n')
+        if o.get('style'): (T/'r/data/system/aya').mkdir(parents=True); (T/'r/data/system/aya/aya_controller_style_v2.conf').write_text(o.pop('style')); (T/'r/data/system/aya/aya_keyboard_mouse_mode_on.conf').write_text(o.pop('kbm','false'))
         s.asleep=o.pop('asleep',0); s.mode=o.pop('mode',1)
         for n,b in STUB.items(): (T/'bin'/n).write_text('#!/bin/sh\n'+LIB.replace('@T',str(T))+b+'\n'); (T/'bin'/n).chmod(0o755)
         s.boot()
@@ -154,12 +155,12 @@ F=[('chip not answering',stuck(dm(3081.1,3081.2,3081.3,3081.4,3081.5),True)),('o
 ('AYANEO app not running',fl('patched','Open it once',apps=False,noapps=1)),('wrong Android',fl('patched',"not supported: x",build='x')),('wrong device, flash',fl('patched','not a Pocket FIT Elite',device='PocketFIT')),('other driver, flash',fl('patched','not the version',badstock=1)),('not root, flash',fl('patched','No root',uid=2000)),
 ('patched file missing',nofile),('flash while busy',busyflash),('import v8',imp(FILES/'v8.bin','This is v8')),('import damaged file',imp(bytes(P9),'not AYANEO')),('import something else',imp(b'hello','not AYANEO')),('import nothing',imp(pathlib.Path('/nonexistent'),'not AYANEO'))]
 UPD='not the version'; NB='This Android version is not supported'; C=[('restart',simple('cz','OK',SW,'boot')),('opened by hand',simple('cz','Starting the paddles',SW,'tap')),('controller ready late',simple('cz','OK',SW,'boot',ready_at=40,asleep=1)),
-('screen stays off',simple('stock','not ready',[],asleep=1)),('other controller mode',simple('stock',"not ready: mode '2'",[],mode=2)),('started, opened, restarted again',twice),('two at once',busy),('crash, two restarts, then opened',crash),('clean failure is not repeated at restart',failed_once),
+('screen stays off',simple('stock','not ready',[],asleep=1)),('saved AYANEO mode not applied',simple('cz','applying the saved',['MODE',*SW],'boot',mode=0,style='5505000000000000')),('same, screen on later',simple('cz','applying the saved',['MODE',*SW],'boot',mode=0,style='5505000000000000',asleep=1,wake_at=40)),('AYANEO app applies it in time',simple('cz','OK',SW,'boot',ready_at=15,style='5505000000000000')),('owner chose Xbox mode',simple('stock',"not ready: mode '0'",[],mode=0,style='5505010000000000')),('no saved choice',simple('stock',"not ready: mode '0'",[],mode=0)),('keyboard mode on',simple('stock',"not ready: mode '0'",[],mode=0,style='5505000000000000',kbm='true')),('saved choice but screen off',simple('stock','not ready',[],mode=0,asleep=1,style='5505000000000000')),('other controller mode',simple('stock',"not ready: mode '2'",[],mode=2)),('started, opened, restarted again',twice),('two at once',busy),('crash, two restarts, then opened',crash),('clean failure is not repeated at restart',failed_once),
 ('old background program running',translator),('old background program stuck',simple('stock','did not stop',[],translator=1,stuck=1)),
 ('new driver refused',simple('stock',"AYANEO's driver is back",['rmmod',*BACK[1:]],flag=True,noins=1)),('new driver does not attach',simple('stock',"AYANEO's driver is back",['rmmod','insmod cz',*BACK],flag=True,nobind=1)),
 ('controller does not come back',simple('stock',"AYANEO's driver is back",SW+BACK,flag=True,nopad=1)),('no C and Z after loading',simple('stock',"AYANEO's driver is back",SW+BACK,flag=True,nocz=1)),
 ('both drivers refused',simple('none','Restart the Pocket FIT Elite',['rmmod','rmmod'][:1],flag=True,noins=1,nostock=1)),('cannot unload',simple('stock','Nothing changed',['rmmod'],norm=1)),('driver drops out later',simple('cz','did not stay',SW,flag=True,diedlater=1)),
-('AYANEO driver updated',simple('stock',UPD,[],badstock=1)),('Android build updated',simple('stock',NB,[],build='01.00_20270101_private_user')),('kernel updated',simple('stock',NB,[],kernel='6.6.99')),('opened after an update',simple('stock',NB,[],'tap',build='x')),
+('AYANEO driver updated',simple('stock',UPD,[],badstock=1)),('driver from the other Android build',simple('stock',UPD,[],otherko=1)),('Android build updated',simple('stock',NB,[],build='01.00_20270101_private_user')),('kernel updated',simple('stock',NB,[],kernel='6.6.99')),('opened after an update',simple('stock',NB,[],'tap',build='x')),
 ('wrong device',simple('stock','not a Pocket FIT Elite',[],device='PocketFIT')),('no root',simple('stock','No root',[],uid=2000))]
 def one(a):
     sh,(n,f)=a

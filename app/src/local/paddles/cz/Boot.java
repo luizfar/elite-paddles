@@ -9,6 +9,10 @@ public final class Boot extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent i) {
         if (!Intent.ACTION_BOOT_COMPLETED.equals(i.getAction())) return;
         PendingResult r = goAsync();
-        new Thread(() -> { try { Root.run(c, "boot"); } finally { r.finish(); } }).start();
+        new Thread(() -> {
+            try {   // AYANEO's root helper can refuse apps for the first seconds after a restart
+                for (int n = 0; n < 20 && !Root.run(c, "boot").equals("STARTED"); n++) Thread.sleep(2000);
+            } catch (InterruptedException e) { /* stop trying */ } finally { r.finish(); }
+        }).start();
     }
 }

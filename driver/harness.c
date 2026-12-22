@@ -65,17 +65,18 @@ static void frame(u16 w,u16 slot){ frames++; table[0x83]=w; table[0x89]=slot; er
 static void noise(void){ for(int i=0x84;i<=0x88;i++)table[i]=(u16)random(); if(!(random()&7))table[0x88]|=0xff; if(!(random()&7))table[0x88]|=0xff00; table[0x80]=0x4159;table[0x81]=0x414e;table[0x82]=0x454f; }
 #define CZ (L[nl-3].v|L[nl-2].v<<1)
 // one round of the real polling routine in both drivers: compares the chip traffic and the time until the next reading
-static int ds,dp,idle; static void round_(u16 w,u16 slot,int others){ static u16 st[64]; int n; table[0x83]=w; table[0x89]=slot; polling=1;
+static int ds,dp,idle,slowest; static void round_(u16 w,u16 slot,int others){ static u16 st[64]; int n; table[0x83]=w; table[0x89]=slot; polling=1;
   nl=nreq=errs=0; pending=0; delay=-1; if(!guarded(S.poll,a+0x110))bad("stock poll registers",w); ds=delay; n=nreq; memcpy(st,sent,sizeof st); int e=errs;
   nl=nreq=errs=0; pending=0; delay=-1; if(!guarded(P.poll,b+0x110))bad("patched poll registers",w); dp=delay; polling=0;
   if(errs!=e||nreq!=n+1||nreq>60)bad("poll traffic",nreq); else { int i=0; while(i<n&&st[i]==sent[i])i++; if(sent[i]!=0x8089||memcmp(st+i,sent+i+1,2*(n-i)))bad("poll traffic order",i); }
-  idle=(w||slot||others)?0:idle<100?idle+1:100; int want=idle?idle+1:1; if(dp!=want)bad("patched wait",dp); if(!slot&&!others&&w&&ds!=1)bad("stock wait",ds); }
+  idle=(w||slot||others)?0:idle<slowest?idle+1:slowest; int want=idle?idle+1:1; if(dp!=want)bad("patched wait",dp); if(!slot&&!others&&w&&ds!=1)bad("stock wait",ds); }
 static void still(void){ for(int i=0x84;i<=0x88;i++)table[i]=0; table[0x80]=0x4159;table[0x81]=0x414e;table[0x82]=0x454f; }
 static void poll_tests(void){ still(); *(u32*)(a+0xe0)=*(u32*)(b+0xe0)=1; *(u64*)(a+0x110)=*(u64*)(b+0x110)=0; *(u32*)(a+0xf8)=*(u32*)(b+0xf8)=0; round_(1,0,0);
   for(int i=0;i<300;i++){ round_(0,0,0); if(ds!=dp)bad("idle speed differs",i); } printf("idle: next reading after %d ms (stock %d)\n",dp,ds);
   for(int p=0;p<2;p++){ u16 v=p?1:0x100; round_(0,v,0); int first=dp,sfirst=ds; round_(0,v,0); printf("%s paddle alone: next reading after %d ms (stock logic %d)\n",p?"right":"left",first,sfirst); for(int i=0;i<150;i++)round_(0,v,0); round_(0,0,0); if(dp!=2)bad("slows down gradually after release",dp); for(int i=0;i<150;i++)round_(0,0,0); }
   for(int i=0;i<200000;i++){ still(); int o=0; if(!(random()&3)){ int k=0x84+(int)(random()%5); table[k]=(u16)random(); o=-1; } u16 w=(random()&3)?0:(u16)random(); u16 sl=(random()&1)?0:(u16)((random()&1)<<8|(random()&1)); if(o){ w=w?w:1; } round_(w,sl,0); } }
-int main(int c,char**v){ (void)c; S=load(v[1]); P=load(v[2]); static char dn[64]="x"; *(void**)(a+8)=dn; *(void**)a=dn; *(u32*)(a+0xe4)=0x40010428; memcpy(b,a,512); fake_task[0x620/8]=0x1234567890abcdefull; srandom(7);
+// harness STOCK PATCHED LIMIT   LIMIT = how many quiet readings AYANEO's driver counts before it stops slowing down: 100 in build 20260320, 10 in 20260409
+int main(int c,char**v){ if(c!=4){ puts("usage: harness STOCK PATCHED 100|10"); return 2; } slowest=atoi(v[3]); S=load(v[1]); P=load(v[2]); static char dn[64]="x"; *(void**)(a+8)=dn; *(void**)a=dn; *(u32*)(a+0xe4)=0x40010428; memcpy(b,a,512); fake_task[0x620/8]=0x1234567890abcdefull; srandom(7);
   nl=0; int rs=S.init(a); na=nl; memcpy(A,L,nl*sizeof(Ev)); nl=0; int rp=P.init(b); if(rs||rp||nl!=na+2||L[13].c!=0x132||L[14].c!=0x135||memcmp(A,L,13*sizeof(Ev))||memcmp(L+15,A+13,(na-13)*sizeof(Ev)))bad("setup",nl);
   noise(); for(int k=0;k<30;k++){frame(0x30,0x101); if(CZ)bad("stuck at start",k);} frame(0,0);frame(0,0); noise();
   frame(0,0x100); if(CZ)bad("one-reading glitch",0); frame(0,0x100); if(CZ!=1)bad("left",0); frame(0,0x101);frame(0,0x101); if(CZ!=3)bad("both",0); frame(0,0x7a31);frame(0,0xffff);frame(0,0x4159); if(CZ!=3)bad("stray stick value changed a held paddle",0);

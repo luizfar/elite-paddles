@@ -7,7 +7,7 @@ On the original firmware, a paddle can only copy a button you already have. This
 > [!WARNING]
 > **Experimental. Tested on one Elite only.** Flashing can go wrong. If it is interrupted, the controls may stop working until another flash succeeds, and repairing an interrupted flash has only been simulated, never proven on a real Elite. The touch screen does not depend on the controller. Use this at your own risk.
 
-**[Download the app (version 3.2, APK)](https://github.com/luizfar/elite-paddles/releases/download/v3.2/Elite-Paddles-3.2.apk)** · [Release notes and checksum](https://github.com/luizfar/elite-paddles/releases/tag/v3.2)
+**[Download the app (version 3.3, APK)](https://github.com/luizfar/elite-paddles/releases/download/v3.3/Elite-Paddles-3.3.apk)** · [Release notes and checksum](https://github.com/luizfar/elite-paddles/releases/tag/v3.3)
 
 Read the next section before you install it.
 
@@ -16,11 +16,13 @@ Read the next section before you install it.
 | | |
 |---|---|
 | Device | KONKR Pocket FIT **Elite**. Not the G3 or other models. |
-| Android build | `01.00_20260320_private_user` only. Look in Android's Settings, About, Build number. |
+| Android build | `01.00_20260320_private_user` or `01.00_20260409_private_user`. Look in Android's Settings, About, Build number. |
 | Firmware file | AYANEO's original controller firmware **v9**, `KPFE_KR02_v9.bin`. It is not included. |
 | Battery | 60% or more, with the charger plugged in. |
 
-The app checks the device, the Android build, AYANEO's driver and your file, and refuses anything it does not know. Build `20260409` has a different driver and is not supported.
+The app checks the device, the Android build, AYANEO's driver and your file, and refuses anything it does not know.
+
+**On build `20260409`, only the paddles have been tested, not flashing.** The Elite used for testing already had the paddles firmware on its controller when it was updated. Flashing and Undo were tested on `20260320`.
 
 **This puts v9 on your controller, whichever version is there now.** Some owners report random button presses on v9. If you use v8 because of that, don't install this.
 
@@ -39,7 +41,7 @@ The app checks this for you.
 ## Set up
 
 1. Copy `KPFE_KR02_v9.bin` to the Elite.
-2. [Download the app](https://github.com/luizfar/elite-paddles/releases/download/v3.2/Elite-Paddles-3.2.apk), install it and open **Elite Paddles**.
+2. [Download the app](https://github.com/luizfar/elite-paddles/releases/download/v3.3/Elite-Paddles-3.3.apk), install it and open **Elite Paddles**.
 3. Tap **Choose the original v9 file** and pick the file. The app makes the patched firmware from it.
 4. Plug in the charger and close your games.
 5. Tap **Flash the paddles firmware**, tick the box and tap **Start**. Leave the screen on.
@@ -69,7 +71,7 @@ Z and C are standard Android gamepad buttons, but not every game or emulator let
 
 This puts back the original **v9**. If you had v8 before, use mrdidit's project to return to it.
 
-**Undo before you update Android.** On an unsupported build this app stops working, and that includes its Undo button.
+**Undo before you update Android to a build that is not listed above.** On an unsupported build this app stops working, and that includes its Undo button.
 
 If AYANEO updates the controller firmware, it replaces ours. Flash the paddles firmware again, but only if the app still supports your Android build.
 
@@ -81,7 +83,7 @@ If AYANEO updates the controller firmware, it replaces ours. Flash the paddles f
 
 **The app says "The controller needs repair".** The flash was interrupted while writing. Keep the Elite on and charging, use the touch screen, and tap **Flash again**. This repair has only been simulated. If it fails, please don't keep trying: open an issue with what the app says.
 
-**The app says "Paddles are set up, but not running".** Make sure the controller is in its normal AYANEO mode, not Xbox mode, then tap **Start the paddles**. The app only starts them in AYANEO mode.
+**The app says "Paddles are set up, but not running".** Make sure the controller is in its normal AYANEO mode, not Xbox mode, then tap **Start the paddles**. The app only starts them in AYANEO mode. If AYANEO mode is your saved choice but the controller is still in Xbox mode 20 seconds after a restart, the app switches it.
 
 **The driver did not finish starting last time.** The app then leaves AYANEO's driver alone, so the Elite starts normally. Open the app to try again.
 

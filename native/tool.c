@@ -67,10 +67,10 @@ static int load(const char*path){ int f=open_(path,0); long n=0,r; if(f<0) retur
 static int build(const int(*op)[2],int count,const u8*ours,int want){ long n=0,used=0;
   for(int i=0;i<count;i++) for(int j=0;j<op[i][1];j++){ if(n>=KNOWN[want].size) return 0; made[n++]=op[i][0]<0?ours[used++]:img[op[i][0]+j]; }
   return is(made,n,want); }
-static int make(const char*what,const char*from,const char*to){ int d=eq(what,"driver"),want=d?PATCHED_DRIVER:PATCHED_FW,k=load(from);
+static int make(const char*what,const char*from,const char*to){ int d=eq(what,"driver"),k=load(from),n9=k==STOCK_DRIVER_0409,want=!d?PATCHED_FW:n9?PATCHED_DRIVER_0409:PATCHED_DRIVER;   // n9: the driver from Android build 20260409
   if(!d&&!eq(what,"firmware")) return BAD_FILE;
-  if(k!=(d?STOCK_DRIVER:STOCK_FW)){ say(k<0?"unknown file":KNOWN[k].name); say(": not the original file this patch is for\n"); return BAD_FILE; }
-  int ok=d?build(driver_ops,sizeof driver_ops/sizeof*driver_ops,driver_new,want):build(firmware_ops,sizeof firmware_ops/sizeof*firmware_ops,firmware_new,want);
+  if(d?k!=STOCK_DRIVER&&!n9:k!=STOCK_FW){ say(k<0?"unknown file":KNOWN[k].name); say(": not the original file this patch is for\n"); return BAD_FILE; }
+  int ok=n9?build(driver_0409_ops,sizeof driver_0409_ops/sizeof*driver_0409_ops,driver_0409_new,want):d?build(driver_ops,sizeof driver_ops/sizeof*driver_ops,driver_new,want):build(firmware_ops,sizeof firmware_ops/sizeof*firmware_ops,firmware_new,want);
   if(!ok){ say("the patched file came out wrong, nothing written\n"); return BAD_FILE; }
   int f=open_(to,2); long n=0,r=0; if(f>=0){ while(n<KNOWN[want].size&&((r=put(f,made+n,KNOWN[want].size-n))>0||again(r))) if(r>0) n+=r; shut(f); }
   if(f<0||load(to)!=want){ say("cannot save the patched file\n"); return CANNOT_WRITE; }

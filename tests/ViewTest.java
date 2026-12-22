@@ -11,7 +11,7 @@ public class ViewTest {
     public static void main(String[] a) {
         t("no root helper", "Cannot use AYANEO's root helper (xsu): x", "Something went wrong", "", "xsu");
         t("silence", "", "Something went wrong", "", "No answer");
-        t("other Android", "problem=This Android version is not supported: 01.00_20260409_private_user\nandroid=x\nstate=none\nfile=no", "Not supported", "", "20260409");
+        t("other Android", "problem=This Android version is not supported: 01.00_20270101_private_user\nandroid=x\nstate=none\nfile=no", "Not supported", "", "20270101");
         t("not supported hides everything", "problem=No root access\nstate=on\nfile=yes\nrepair=yes", "Not supported", "", "No root");
         t("new", "state=none\npaddles=off\nfile=no", "Choose the firmware file", "C", "version 9");
         t("file ready", "state=none\npaddles=off\nfile=yes", "Ready to flash", "F", "checked");
