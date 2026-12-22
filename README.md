@@ -1,8 +1,10 @@
 # Elite Paddles
 
-Makes the two back paddles of the **KONKR Pocket FIT Elite** work as two extra buttons: **left = Z, right = C**. You keep every other button, including Mode.
+Makes the two back paddles of the **KONKR Pocket FIT Elite** work as two extra buttons: **left = Z, right = C**.
 
-On the original firmware, a paddle can only copy a button you already have. This app changes the controller's firmware once, then loads a small addition to the controller driver every time the Elite starts. Nothing keeps running in the background, and the app has no internet permission.
+On the original firmware, a paddle can only copy a button you already have. This app changes the controller's firmware once, then loads a small addition to the controller driver every time the system boots up. This way, flashing a custom driver is not needed. Nothing keeps running in the background, and the app has no internet permission.
+
+You can still remap the back paddle function to something else using Ayaneo's configuration. But when they aren't mapped to anything, they will behave as Z and C.
 
 > [!WARNING]
 > **Experimental. Tested on one Elite only.** Flashing can go wrong. If it is interrupted, the controls may stop working until another flash succeeds, and repairing an interrupted flash has only been simulated, never proven on a real Elite. The touch screen does not depend on the controller. Use this at your own risk.
@@ -13,16 +15,16 @@ Read the next section before you install it.
 
 ## Check this first
 
-| | |
 |---|---|
 | Device | KONKR Pocket FIT **Elite**. Not the G3 or other models. |
 | Android build | `01.00_20260320_private_user` or `01.00_20260409_private_user`. Look in Android's Settings, About, Build number. |
 | Firmware file | AYANEO's original controller firmware **v9**, `KPFE_KR02_v9.bin`. It is not included. |
 | Battery | 60% or more, with the charger plugged in. |
 
-The app checks the device, the Android build, AYANEO's driver and your file, and refuses anything it does not know.
+1. You must provide the firmware file for the app to patch and flash it (see below how).
+The app checks the device, the Android build, AYANEO's driver and your file, and refuses any file that is not valid.
 
-**On build `20260409`, only the paddles have been tested, not flashing.** The Elite used for testing already had the paddles firmware on its controller when it was updated. Flashing and Undo were tested on `20260320`.
+**This application was only tested on my device, using both builds `20260409` and `20260320`.**
 
 **This puts v9 on your controller, whichever version is there now.** Some owners report random button presses on v9. If you use v8 because of that, don't install this.
 
