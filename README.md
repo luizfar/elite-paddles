@@ -7,6 +7,10 @@ On the original firmware, a paddle can only copy a button you already have. This
 > [!WARNING]
 > **Experimental. Tested on one Elite only.** Flashing can go wrong. If it is interrupted, the controls may stop working until another flash succeeds, and repairing an interrupted flash has only been simulated, never proven on a real Elite. The touch screen does not depend on the controller. Use this at your own risk.
 
+**[Download the app (version 3.2, APK)](https://github.com/luizfar/elite-paddles/releases/download/v3.2/Elite-Paddles-3.2.apk)** · [Release notes and checksum](https://github.com/luizfar/elite-paddles/releases/tag/v3.2)
+
+Read the next section before you install it.
+
 ## Check this first
 
 | | |
@@ -35,7 +39,7 @@ The app checks this for you.
 ## Set up
 
 1. Copy `KPFE_KR02_v9.bin` to the Elite.
-2. Install the app from the Releases page and open **Elite Paddles**.
+2. [Download the app](https://github.com/luizfar/elite-paddles/releases/download/v3.2/Elite-Paddles-3.2.apk), install it and open **Elite Paddles**.
 3. Tap **Choose the original v9 file** and pick the file. The app makes the patched firmware from it.
 4. Plug in the charger and close your games.
 5. Tap **Flash the paddles firmware**, tick the box and tap **Start**. Leave the screen on.
