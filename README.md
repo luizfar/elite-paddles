@@ -15,6 +15,7 @@ Read the next section before you install it.
 
 ## Check this first
 
+| | |
 |---|---|
 | Device | KONKR Pocket FIT **Elite**. Not the G3 or other models. |
 | Android build | `01.00_20260320_private_user` or `01.00_20260409_private_user`. Look in Android's Settings, About, Build number. |
